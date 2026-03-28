@@ -196,8 +196,8 @@ async def tool_get_flows(
     return {"flows": list(window), "total": total}
 
 
-async def tool_get_findings(flows_path: str) -> dict:
-    """Read JSONL flow log, extract all findings with source context."""
+async def tool_get_findings(flows_path: str, max_findings: int = 1000) -> dict:
+    """Read JSONL flow log, extract findings with source context."""
     path = Path(flows_path)
     if not path.exists():
         return {"findings": []}
@@ -218,6 +218,8 @@ async def tool_get_findings(flows_path: str) -> dict:
                 enriched["source_ts"] = entry.get("ts")
                 enriched["source_type"] = entry.get("type")
                 findings.append(enriched)
+                if len(findings) >= max_findings:
+                    return {"findings": findings, "truncated": True}
 
     return {"findings": findings}
 
