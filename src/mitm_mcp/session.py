@@ -285,7 +285,9 @@ class SessionManager:
         env = os.environ.copy()
         env["MITM_FLOWS_OUTPUT"] = str(flows_path)
 
-        proxy_proc = subprocess.Popen(cmd, env=env)
+        proxy_proc = subprocess.Popen(
+            cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         _write_pid_file(self._mitmdump_pid_path, proxy_proc.pid)
 
         session = Session(
@@ -310,6 +312,9 @@ class SessionManager:
         """
         session = self.get(session_id)
 
+        if not re.fullmatch(r'[a-zA-Z0-9_-]{1,15}', interface):
+            raise ValueError(f"Invalid interface name: {interface!r}")
+
         tshark_bin = _find_bin("tshark")
         if tshark_bin is None:
             raise RuntimeError(
@@ -318,7 +323,9 @@ class SessionManager:
             )
 
         cmd = [tshark_bin, "-i", interface, "-w", str(session.pcap_path), "-q"]
-        tshark_proc = subprocess.Popen(cmd)
+        tshark_proc = subprocess.Popen(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         _write_pid_file(self._tshark_pid_path, tshark_proc.pid)
         session.start_capture(tshark_proc)
 

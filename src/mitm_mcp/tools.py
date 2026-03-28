@@ -5,6 +5,7 @@ to session.py. Short-lived subprocess.run calls (AP scripts) are the one
 exception -- same pattern as buspirate-mcp calling esptool.
 """
 
+import collections
 import json
 import subprocess
 from pathlib import Path
@@ -161,37 +162,38 @@ async def tool_get_flows(
     if not path.exists():
         return {"flows": [], "total": 0}
 
-    flows = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-
-        if host_filter:
-            # Match against url or server field
-            url = entry.get("url", "")
-            server = entry.get("server", "")
-            if host_filter not in url and host_filter not in server:
+    total = 0
+    window: collections.deque = collections.deque(maxlen=last_n)
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
                 continue
 
-        if path_filter:
-            url = entry.get("url", "")
-            if path_filter not in url:
-                continue
+            if host_filter:
+                # Match against url or server field
+                url = entry.get("url", "")
+                server = entry.get("server", "")
+                if host_filter not in url and host_filter not in server:
+                    continue
 
-        if protocol_filter:
-            if entry.get("type", "") != protocol_filter:
-                continue
+            if path_filter:
+                url = entry.get("url", "")
+                if path_filter not in url:
+                    continue
 
-        flows.append(entry)
+            if protocol_filter:
+                if entry.get("type", "") != protocol_filter:
+                    continue
 
-    total = len(flows)
-    flows = flows[-last_n:]
-    return {"flows": flows, "total": total}
+            total += 1
+            window.append(entry)
+
+    return {"flows": list(window), "total": total}
 
 
 async def tool_get_findings(flows_path: str) -> dict:
@@ -201,20 +203,21 @@ async def tool_get_findings(flows_path: str) -> dict:
         return {"findings": []}
 
     findings = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
 
-        for finding in entry.get("findings", []):
-            enriched = dict(finding)
-            enriched["source_ts"] = entry.get("ts")
-            enriched["source_type"] = entry.get("type")
-            findings.append(enriched)
+            for finding in entry.get("findings", []):
+                enriched = dict(finding)
+                enriched["source_ts"] = entry.get("ts")
+                enriched["source_type"] = entry.get("type")
+                findings.append(enriched)
 
     return {"findings": findings}
 
