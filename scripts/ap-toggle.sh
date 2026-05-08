@@ -8,7 +8,11 @@
 #   - Static IP for wlan0 configured
 #   - IP forwarding enabled: net.ipv4.ip_forward=1
 #
-# Usage: ap-toggle.sh start|stop
+# Usage: ap-toggle.sh start [--passthrough]|stop
+#
+# start              -- AP + NAT + REDIRECT 80/443/8883 to mitmproxy ($PROXY_PORT)
+# start --passthrough -- AP + NAT only (plain pass-through AP, no interception)
+# stop               -- tear down (idempotent for both modes)
 
 set -euo pipefail
 
@@ -18,17 +22,36 @@ NM_AP_CONN="${MITM_NM_CONN:-mitm-ap}"
 IW="$(command -v iw 2>/dev/null || echo /usr/sbin/iw)"
 
 iptables_rules() {
-    local action="$1"  # -A or -D
+    local action="$1"   # -A, -I, or -D
+    local intercept="${2:-1}"  # 1 = include REDIRECT to mitmproxy, 0 = NAT only
     # NAT: masquerade outbound traffic from wlan0 clients
     sudo iptables -t nat "$action" POSTROUTING -o eth0 -j MASQUERADE
-    # Redirect HTTP/HTTPS/MQTT-TLS through mitmproxy
-    sudo iptables -t nat "$action" PREROUTING -i "$WLAN_IF" -p tcp --dport 80 -j REDIRECT --to-port "$PROXY_PORT"
-    sudo iptables -t nat "$action" PREROUTING -i "$WLAN_IF" -p tcp --dport 443 -j REDIRECT --to-port "$PROXY_PORT"
-    sudo iptables -t nat "$action" PREROUTING -i "$WLAN_IF" -p tcp --dport 8883 -j REDIRECT --to-port "$PROXY_PORT"
+    # FORWARD: allow wlan0 <-> eth0 traffic. Required on hosts where the
+    # FORWARD policy is DROP (e.g., Docker installed). Inserted at the top
+    # of the FORWARD chain so user rules run before any -j DOCKER-USER jump.
+    # Harmless on hosts where FORWARD policy is already ACCEPT.
+    if [ "$action" = "-A" ]; then
+        sudo iptables -I FORWARD 1 -i "$WLAN_IF" -o eth0 -j ACCEPT
+        sudo iptables -I FORWARD 1 -i eth0 -o "$WLAN_IF" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+    else
+        sudo iptables -D FORWARD -i "$WLAN_IF" -o eth0 -j ACCEPT 2>/dev/null || true
+        sudo iptables -D FORWARD -i eth0 -o "$WLAN_IF" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || true
+    fi
+    if [ "$intercept" = "1" ]; then
+        # Redirect HTTP/HTTPS/MQTT-TLS through mitmproxy
+        sudo iptables -t nat "$action" PREROUTING -i "$WLAN_IF" -p tcp --dport 80 -j REDIRECT --to-port "$PROXY_PORT"
+        sudo iptables -t nat "$action" PREROUTING -i "$WLAN_IF" -p tcp --dport 443 -j REDIRECT --to-port "$PROXY_PORT"
+        sudo iptables -t nat "$action" PREROUTING -i "$WLAN_IF" -p tcp --dport 8883 -j REDIRECT --to-port "$PROXY_PORT"
+    fi
 }
 
 start_ap() {
-    echo "Starting AP on $WLAN_IF..."
+    local intercept="${1:-1}"
+    if [ "$intercept" = "0" ]; then
+        echo "Starting AP on $WLAN_IF (passthrough mode, no mitmproxy redirect)..."
+    else
+        echo "Starting AP on $WLAN_IF..."
+    fi
 
     # Unmask services in case setup hasn't run or a system update re-masked them
     sudo systemctl unmask hostapd dnsmasq 2>/dev/null || true
@@ -82,8 +105,12 @@ start_ap() {
     fi
 
     sudo systemctl start dnsmasq
-    iptables_rules -A
-    echo "AP started. SSID and config from /etc/hostapd/hostapd.conf"
+    iptables_rules -A "$intercept"
+    if [ "$intercept" = "0" ]; then
+        echo "AP started in passthrough mode. NAT only, no traffic interception."
+    else
+        echo "AP started. SSID and config from /etc/hostapd/hostapd.conf"
+    fi
 }
 
 stop_ap() {
@@ -100,7 +127,17 @@ stop_ap() {
 }
 
 case "${1:-}" in
-    start)  start_ap ;;
+    start)
+        intercept=1
+        case "${2:-}" in
+            "")                          : ;;
+            --passthrough|--no-redirect) intercept=0 ;;
+            *)  echo "Unknown option: $2" >&2
+                echo "Usage: $0 start [--passthrough]|stop" >&2
+                exit 1 ;;
+        esac
+        start_ap "$intercept"
+        ;;
     stop)   stop_ap ;;
-    *)      echo "Usage: $0 start|stop" >&2; exit 1 ;;
+    *)      echo "Usage: $0 start [--passthrough]|stop" >&2; exit 1 ;;
 esac

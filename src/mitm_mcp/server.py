@@ -40,8 +40,22 @@ session_manager = SessionManager(engagements_dir=ENGAGEMENTS_DIR)
 TOOL_DEFINITIONS = [
     Tool(
         name="start_ap",
-        description="Start the hostapd access point via ap-toggle.sh. [allowed-write]",
-        inputSchema={"type": "object", "properties": {}, "required": []},
+        description=(
+            "Start the hostapd access point via ap-toggle.sh. "
+            "Set passthrough=true for a plain NAT AP without mitmproxy "
+            "redirection (sacrificial-pair captures, AP-as-AP). [allowed-write]"
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "passthrough": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "If true, skip REDIRECT to mitmproxy. NAT only.",
+                },
+            },
+            "required": [],
+        },
     ),
     Tool(
         name="stop_ap",
@@ -213,7 +227,10 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
     try:
         if name == "start_ap":
-            result = await tools.tool_start_ap(script_path=str(_AP_SCRIPT))
+            result = await tools.tool_start_ap(
+                script_path=str(_AP_SCRIPT),
+                passthrough=arguments.get("passthrough", False),
+            )
 
         elif name == "stop_ap":
             result = await tools.tool_stop_ap(script_path=str(_AP_SCRIPT))

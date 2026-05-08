@@ -64,8 +64,18 @@ Three tiers enforced at the MCP server boundary:
 - `scripts/ap-setup.sh` -- one-time setup. Installs packages, writes hostapd/dnsmasq configs,
   creates NetworkManager connection, enables IP forwarding. Idempotent. Use `--dry-run` to preview.
   Override defaults with `--ssid`, `--passphrase`, `--channel`, `--subnet`, `--interface`.
-- `scripts/ap-toggle.sh` -- per-engagement. `start` brings up hostapd + dnsmasq + iptables rules,
+- `scripts/ap-toggle.sh` -- per-engagement. `start` brings up hostapd + dnsmasq + iptables rules
+  (NAT MASQUERADE, FORWARD ACCEPT for wlan0<->eth0, REDIRECT 80/443/8883 to mitmproxy),
   `stop` tears them down. Called by the MCP server's start_ap/stop_ap tools.
+  `start --passthrough` (or `--no-redirect`) skips the REDIRECT rules, leaving a plain NAT AP.
+  Use for sacrificial-pair captures where TLS plaintext is not needed (still get SNI / DNS /
+  endpoint shape via tshark), or for any AP-as-AP scenario without interception. The MCP tool
+  `start_ap` exposes this via the `passthrough` boolean argument. `stop` is idempotent
+  regardless of which start mode was used.
+
+  The FORWARD chain rules are necessary on hosts with Docker installed (Docker sets
+  FORWARD policy to DROP); inserted at the top of FORWARD so user rules execute before
+  any -j DOCKER-USER jump. Harmless on non-Docker hosts.
 
 ## Style
 

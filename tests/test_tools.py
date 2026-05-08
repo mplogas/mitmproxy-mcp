@@ -192,10 +192,24 @@ class TestAPToggle:
             mock_run.return_value = MagicMock(returncode=0, stderr="")
             result = await tool_start_ap(str(script))
 
-        assert result == {"status": "started"}
+        assert result == {"status": "started", "passthrough": False}
         mock_run.assert_called_once()
         args = mock_run.call_args
         assert args[0][0] == [str(script), "start"]
+
+    @pytest.mark.asyncio
+    async def test_start_ap_passthrough_appends_flag(self, tmp_path):
+        script = tmp_path / "ap_toggle.sh"
+        script.write_text("#!/bin/bash\necho ok")
+        script.chmod(0o755)
+
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stderr="")
+            result = await tool_start_ap(str(script), passthrough=True)
+
+        assert result == {"status": "started", "passthrough": True}
+        args = mock_run.call_args
+        assert args[0][0] == [str(script), "start", "--passthrough"]
 
     @pytest.mark.asyncio
     async def test_stop_ap_works(self, tmp_path):

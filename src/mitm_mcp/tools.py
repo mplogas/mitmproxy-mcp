@@ -13,22 +13,32 @@ from pathlib import Path
 from .session import SessionManager
 
 
-async def tool_start_ap(script_path: str) -> dict:
-    """Run AP toggle script with 'start' argument."""
+async def tool_start_ap(script_path: str, passthrough: bool = False) -> dict:
+    """Run AP toggle script with 'start' argument.
+
+    When passthrough=True, appends '--passthrough' so the script skips the
+    REDIRECT-to-mitmproxy iptables rules and brings up a plain NAT AP.
+    Used for sacrificial-pair captures or any AP-as-AP scenario without
+    traffic interception.
+    """
     path = Path(script_path)
     if not path.exists():
         return {"error": f"Script not found: {script_path}"}
 
+    argv = [str(path), "start"]
+    if passthrough:
+        argv.append("--passthrough")
+
     try:
         result = subprocess.run(
-            [str(path), "start"],
+            argv,
             capture_output=True,
             text=True,
             timeout=30,
         )
         if result.returncode != 0:
             return {"error": f"Script failed (rc={result.returncode}): {result.stderr.strip()}"}
-        return {"status": "started"}
+        return {"status": "started", "passthrough": passthrough}
     except subprocess.TimeoutExpired:
         return {"error": "Script timed out after 30 seconds"}
     except OSError as exc:
