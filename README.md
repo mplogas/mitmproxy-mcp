@@ -59,7 +59,7 @@ Set `PIDEV_ENGAGEMENTS_DIR` to control where engagement logs are written. Defaul
 | `get_flows` | read-only | Get decoded HTTP/MQTT/WS flows with filtering |
 | `get_findings` | read-only | Get extracted security findings |
 | `capture_status` | read-only | Status of proxy and packet capture |
-| `start_ap` | allowed-write | Start the WiFi access point |
+| `start_ap` | allowed-write | Start the WiFi access point. Pass `passthrough: true` for a plain NAT AP without traffic interception |
 | `stop_ap` | allowed-write | Stop the WiFi access point |
 | `start_proxy` | allowed-write | Start mitmproxy for a new engagement |
 | `stop_proxy` | allowed-write | Stop proxy, finalize logs |
@@ -112,7 +112,9 @@ Available options:
 | `--interface` | wlan0 | WiFi interface |
 | `--dry-run` | | Show what would be done without changing anything |
 
-After setup, use `scripts/ap-toggle.sh start` and `scripts/ap-toggle.sh stop` to bring the AP up and down per engagement.
+After setup, use `scripts/ap-toggle.sh start` and `scripts/ap-toggle.sh stop` to bring the AP up and down per engagement. Add `--passthrough` (or `--no-redirect`) to `start` for a plain NAT AP that skips the iptables REDIRECT to mitmproxy. Useful for sacrificial-pair captures where TLS plaintext is not needed (you still get SNI / DNS / endpoint shape via tshark) or any AP-as-AP scenario without interception. The MCP `start_ap` tool exposes the same flag via the `passthrough` argument. `stop` is idempotent regardless of which start mode was used.
+
+The toggle script also installs `FORWARD` ACCEPT rules for `wlan0 <-> eth0`. These are required on hosts where Docker has set the `FORWARD` policy to `DROP`; they are inserted at the top of `FORWARD` so user rules execute before any `-j DOCKER-USER` jump. Harmless on non-Docker hosts.
 
 ## Architecture
 
