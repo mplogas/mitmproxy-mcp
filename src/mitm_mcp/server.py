@@ -37,13 +37,24 @@ app = Server("mitm-mcp")
 session_manager = SessionManager(engagements_dir=ENGAGEMENTS_DIR)
 
 
+# Duration class convention (consistent across pidev-sec tool MCPs):
+#   instant    -- <1 s wall clock, foregroundable always
+#   fast       -- 1-10 s, foregroundable
+#   slow       -- 10 s-2 min, background-dispatch recommended
+#   very-slow  -- >2 min, background-dispatch effectively required
+# Lifecycle notes are added when a tool starts or stops a persistent
+# process / network state that must be explicitly torn down.
+
+
 TOOL_DEFINITIONS = [
     Tool(
         name="start_ap",
         description=(
             "Start the hostapd access point via ap-toggle.sh. "
             "Set passthrough=true for a plain NAT AP without mitmproxy "
-            "redirection (sacrificial-pair captures, AP-as-AP). [allowed-write]"
+            "redirection (sacrificial-pair captures, AP-as-AP). "
+            "[allowed-write] [Duration: fast (~2-5 s -- hostapd + dnsmasq + iptables). "
+            "Lifecycle: persistent -- the AP keeps running until stop_ap is called.]"
         ),
         inputSchema={
             "type": "object",
@@ -59,19 +70,27 @@ TOOL_DEFINITIONS = [
     ),
     Tool(
         name="stop_ap",
-        description="Stop the hostapd access point via ap-toggle.sh. [allowed-write]",
+        description=(
+            "Stop the hostapd access point via ap-toggle.sh. "
+            "[allowed-write] [Duration: fast (~1-2 s).]"
+        ),
         inputSchema={"type": "object", "properties": {}, "required": []},
     ),
     Tool(
         name="list_clients",
-        description="List DHCP clients from the dnsmasq leases file. [read-only]",
+        description=(
+            "List DHCP clients from the dnsmasq leases file. "
+            "[read-only] [Duration: instant (file read).]"
+        ),
         inputSchema={"type": "object", "properties": {}, "required": []},
     ),
     Tool(
         name="start_proxy",
         description=(
             "Start a mitmproxy interception session for the named engagement. "
-            "Creates engagement folder and starts mitmdump. [allowed-write]"
+            "Creates engagement folder and starts mitmdump. "
+            "[allowed-write] [Duration: fast (~1-3 s -- mitmdump startup). "
+            "Lifecycle: persistent -- mitmdump runs until stop_proxy is called.]"
         ),
         inputSchema={
             "type": "object",
@@ -100,7 +119,10 @@ TOOL_DEFINITIONS = [
     ),
     Tool(
         name="stop_proxy",
-        description="Stop a running mitmproxy session and finalize logs. [allowed-write]",
+        description=(
+            "Stop a running mitmproxy session and finalize logs. "
+            "[allowed-write] [Duration: fast (~1-2 s).]"
+        ),
         inputSchema={
             "type": "object",
             "properties": {
@@ -112,7 +134,9 @@ TOOL_DEFINITIONS = [
     Tool(
         name="start_capture",
         description=(
-            "Start tshark packet capture on an interface for a session. [allowed-write]"
+            "Start tshark packet capture on an interface for a session. "
+            "[allowed-write] [Duration: fast (~1-2 s -- tshark spawn). "
+            "Lifecycle: persistent -- tshark runs until stop_capture is called.]"
         ),
         inputSchema={
             "type": "object",
@@ -129,7 +153,10 @@ TOOL_DEFINITIONS = [
     ),
     Tool(
         name="stop_capture",
-        description="Stop tshark packet capture for a session. [allowed-write]",
+        description=(
+            "Stop tshark packet capture for a session. "
+            "[allowed-write] [Duration: instant (~0.5 s).]"
+        ),
         inputSchema={
             "type": "object",
             "properties": {
@@ -142,7 +169,8 @@ TOOL_DEFINITIONS = [
         name="get_flows",
         description=(
             "Read intercepted HTTP/TLS flows from a session, with optional filtering. "
-            "[read-only]"
+            "[read-only] [Duration: instant for small sessions; fast (1-3 s) on long-"
+            "running captures with many thousands of flows.]"
         ),
         inputSchema={
             "type": "object",
@@ -172,7 +200,8 @@ TOOL_DEFINITIONS = [
     Tool(
         name="get_findings",
         description=(
-            "Extract security findings from intercepted flows for a session. [read-only]"
+            "Extract security findings from intercepted flows for a session. "
+            "[read-only] [Duration: instant to fast (1-3 s) depending on flow count.]"
         ),
         inputSchema={
             "type": "object",
@@ -186,7 +215,7 @@ TOOL_DEFINITIONS = [
         name="capture_status",
         description=(
             "Return current proxy and capture status, flow count, and pcap size "
-            "for a session. [read-only]"
+            "for a session. [read-only] [Duration: instant.]"
         ),
         inputSchema={
             "type": "object",
