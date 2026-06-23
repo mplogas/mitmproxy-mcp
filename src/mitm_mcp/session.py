@@ -217,7 +217,7 @@ class SessionManager:
         name: str,
         port: int = 8080,
         transparent: bool = True,
-        project_path: str | None = None,
+        engagement_path: str | None = None,
     ) -> Session:
         """Create and start a new MITM session.
 
@@ -233,10 +233,10 @@ class SessionManager:
 
         session_id = str(uuid.uuid4())
 
-        if project_path is not None:
-            resolved = Path(project_path).resolve()
+        if engagement_path is not None:
+            resolved = Path(engagement_path).resolve()
             if not resolved.is_relative_to(self._engagements_dir.resolve()):
-                raise ValueError("project_path must be under engagements directory")
+                raise ValueError("engagement_path must be under engagements directory")
             eng_path = resolved / "mitm"
             eng_path.mkdir(parents=True, exist_ok=True)
             (eng_path / "logs").mkdir(exist_ok=True)
