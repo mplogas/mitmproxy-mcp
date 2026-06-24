@@ -105,7 +105,7 @@ async def tool_start_proxy(
 
     try:
         session = session_manager.create(engagement_name, port=port, transparent=transparent, engagement_path=engagement_path)
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError) as exc:
         return {"error": str(exc)}
 
     return {

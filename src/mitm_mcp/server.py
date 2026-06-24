@@ -239,7 +239,10 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         return [TextContent(type="text", text=json.dumps(
             {"error": "project_path was renamed to engagement_path in v0.3; "
                       "pass engagement_path instead."}))]
-    tier = classify_tool(name)
+    try:
+        tier = classify_tool(name)
+    except ValueError:
+        return [TextContent(type="text", text=json.dumps({"error": f"Unknown tool: {name}"}, indent=2))]
     logger.info("tool=%s tier=%s args=%s", name, tier.value, arguments)
 
     # No approval-write tools in MVP, but keep the gate for future use.

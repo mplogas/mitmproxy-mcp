@@ -62,6 +62,7 @@ async def test_dispatch(tool_name, args):
 
 
 async def test_unknown_tool():
-    """Unknown tool names raise ValueError from classify_tool."""
-    with pytest.raises(ValueError, match="Unknown tool"):
-        await server.call_tool("nonexistent_tool", {})
+    """Unknown tool names return a structured error, not an uncaught raise."""
+    result = await server.call_tool("nonexistent_tool", {})
+    payload = json.loads(result[0].text)
+    assert payload == {"error": "Unknown tool: nonexistent_tool"}
