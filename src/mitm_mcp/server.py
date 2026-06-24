@@ -109,9 +109,9 @@ TOOL_DEFINITIONS = [
                     "default": True,
                     "description": "Enable transparent proxy mode",
                 },
-                "project_path": {
+                "engagement_path": {
                     "type": "string",
-                    "description": "Path to a project folder (from project-mcp). If provided, writes to <project_path>/mitm/ instead of creating a standalone engagement.",
+                    "description": "Path to an engagement folder (from project-mcp). If provided, writes to <engagement_path>/mitm/ instead of creating a standalone engagement.",
                 },
             },
             "required": ["engagement_name"],
@@ -235,7 +235,14 @@ async def list_tools():
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    tier = classify_tool(name)
+    if name == "start_proxy" and "project_path" in arguments:
+        return [TextContent(type="text", text=json.dumps(
+            {"error": "project_path was renamed to engagement_path in v0.3; "
+                      "pass engagement_path instead."}))]
+    try:
+        tier = classify_tool(name)
+    except ValueError:
+        return [TextContent(type="text", text=json.dumps({"error": f"Unknown tool: {name}"}, indent=2))]
     logger.info("tool=%s tier=%s args=%s", name, tier.value, arguments)
 
     # No approval-write tools in MVP, but keep the gate for future use.
@@ -273,7 +280,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 engagement_name=arguments["engagement_name"],
                 port=arguments.get("port", 8080),
                 transparent=arguments.get("transparent", True),
-                project_path=arguments.get("project_path"),
+                engagement_path=arguments.get("engagement_path"),
             )
 
         elif name == "stop_proxy":

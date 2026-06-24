@@ -133,7 +133,7 @@ Pi network stack (hostapd AP on wlan0, eth0 uplink)
 
 ## Project Integration
 
-The `start_proxy` tool accepts an optional `project_path` parameter. When provided (from project-mcp's `create_project`), engagement data is written to `<project_path>/mitm/` instead of creating a standalone folder. Omit it for standalone use.
+The `start_proxy` tool accepts an optional `engagement_path` parameter. When provided (from project-mcp's `open_engagement`), engagement data is written to `<engagement_path>/mitm/` instead of creating a standalone folder. Omit it for standalone use.
 
 ## Tests
 
